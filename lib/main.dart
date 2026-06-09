@@ -1,197 +1,204 @@
-/*
+import 'dart:io';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
-import 'package:get/get_navigation/src/root/get_material_app.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:wheaton_lms/routes/navigation_routes.dart';
-import 'common/connectivity_wrapper.dart';
-import 'common/notification_helper.dart';
 
-
-// Background handler
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp();
-  //print('Handling background message: ${message.messageId}');
-}
-
-final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
-FlutterLocalNotificationsPlugin();
-
-Future<void> requestPermission() async {
-  FirebaseMessaging messaging = FirebaseMessaging.instance;
-  NotificationSettings settings = await messaging.requestPermission(
-    alert: true,
-    badge: true,
-    sound: true,
-  );
-
-  if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-    print('User granted permission');
-  } else {
-    print('User declined or has not accepted permission');
-  }
-}
-
-///push end
-void main() async{
-  WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
-  await Firebase.initializeApp();
-  ///Push
-
-  requestPermission();
-
-
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  // Local notification settings
-  const AndroidInitializationSettings initializationSettingsAndroid =
-  AndroidInitializationSettings('@mipmap/ic_launcher');
-
-  const InitializationSettings initializationSettings =
-  InitializationSettings(android: initializationSettingsAndroid);
-
-  await flutterLocalNotificationsPlugin.initialize(initializationSettings);
-  ///push end
-*/
-/*  await Permission.microphone.request();
-  await Permission.phone.request();
-  await Permission.storage.request();*//*
-
-
-  // await Permission.location.request();
-  await Permission.notification.request(); // 👈 ADD THIS LINE
-
-  //await NotificationHelper.init();
-  ///rm end
-  runApp(const MyApp());
-
-}
-
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return GetMaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'WOS Parent',
-      initialRoute: Pages.initRoute,
-      getPages: Pages.appRoutes,
-      // Wraps every screen — auto-redirects when internet is lost
-      builder: (context, child) => ConnectivityWrapper(child: child!),
-    );
-  }
-}*/
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:get/get.dart';
-import 'package:wheaton_lms/routes/navigation_routes.dart';
 import 'common/connectivity_wrapper.dart';
 import 'controller/splash_controller.dart';
+import 'routes/navigation_routes.dart';
 
-// ✅ Must be top-level function
+/// ✅ Background notification handler
 @pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+Future<void> _firebaseMessagingBackgroundHandler(
+    RemoteMessage message) async {
   await Firebase.initializeApp();
-  print('Background message: ${message.notification?.title}');
+
+  debugPrint(
+      '🔔 Background Message: ${message.notification?.title}');
 }
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
 FlutterLocalNotificationsPlugin();
 
-// ✅ Notification channel for Android 8+
+/// ✅ Android Notification Channel
 const AndroidNotificationChannel channel = AndroidNotificationChannel(
   'high_importance_channel',
   'High Importance Notifications',
-  description: 'Used for important notifications.',
+  description: 'This channel is used for important notifications.',
   importance: Importance.high,
 );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  /// ✅ Portrait only
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
 
-  // ✅ Step 1: Register background handler FIRST
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  // ✅ Step 2: Initialize Firebase
+  /// ✅ Firebase init
   await Firebase.initializeApp();
 
-  // ✅ Step 3: Request permission
+  /// ✅ Background handler
+  FirebaseMessaging.onBackgroundMessage(
+    _firebaseMessagingBackgroundHandler,
+  );
+
+  /// ✅ iOS Notification Permission
+  NotificationSettings settings =
   await FirebaseMessaging.instance.requestPermission(
+    alert: true,
+    badge: true,
+    sound: true,
+    provisional: false,
+  );
+
+  debugPrint(
+      '🔔 Permission Status: ${settings.authorizationStatus}');
+
+  /// ✅ iOS Foreground Notification Presentation
+  await FirebaseMessaging.instance
+      .setForegroundNotificationPresentationOptions(
     alert: true,
     badge: true,
     sound: true,
   );
 
-  // ✅ Step 4: Get & print FCM token
-  String? token = await FirebaseMessaging.instance.getToken();
-  print("=============================");
-  print("FCM Token: $token");
-  print("=============================");
+  /// ✅ FCM Token
+  if (Platform.isIOS) {
+    try {
+      await Future.delayed(const Duration(seconds: 2));
 
-  // ✅ Step 5: Initialize local notifications
+      String? apnsToken =
+      await FirebaseMessaging.instance.getAPNSToken();
+
+      debugPrint("✅ APNS Token: $apnsToken");
+    } catch (e) {
+      debugPrint("❌ APNS Token Error: $e");
+    }
+  }
+
+  try {
+    String? token =
+    await FirebaseMessaging.instance.getToken();
+
+    debugPrint("✅ FCM Token: $token");
+  } catch (e) {
+    debugPrint("❌ FCM Token Error: $e");
+  }
+
+  /// ✅ Android Initialization
   const AndroidInitializationSettings androidSettings =
   AndroidInitializationSettings('@mipmap/ic_launcher');
 
+  /// ✅ iOS Initialization
+  const DarwinInitializationSettings iosSettings =
+  DarwinInitializationSettings(
+    requestAlertPermission: true,
+    requestBadgePermission: true,
+    requestSoundPermission: true,
+  );
+
+  /// ✅ Combined Initialization
+  const InitializationSettings initializationSettings =
+  InitializationSettings(
+    android: androidSettings,
+    iOS: iosSettings,
+  );
+
+  /// ✅ Initialize Local Notifications
   await flutterLocalNotificationsPlugin.initialize(
-    const InitializationSettings(android: androidSettings),
-    onDidReceiveNotificationResponse: (details) {
-      print('Notification tapped: ${details.payload}');
-      // Navigate to screen based on payload if needed
+    initializationSettings,
+    onDidReceiveNotificationResponse:
+        (NotificationResponse details) {
+      debugPrint(
+          '🔔 Notification tapped: ${details.payload}');
+
+      /// Navigate if needed
+      // Get.toNamed(...);
     },
   );
 
-  // ✅ Step 6: Create notification channel
-// Step 6: Create notification channel
-  await flutterLocalNotificationsPlugin
-      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-      ?.createNotificationChannel(channel);
+  /// ✅ Create Android Notification Channel
+  if (Platform.isAndroid) {
+    await flutterLocalNotificationsPlugin
+        .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(channel);
+  }
 
-  // ✅ Step 7: Foreground notification listener
-  FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-    print('Foreground message: ${message.notification?.title}');
+  /// ✅ Foreground Notifications
+  FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+    debugPrint(
+        '🔔 Foreground Message: ${message.notification?.title}');
+
     RemoteNotification? notification = message.notification;
+
     if (notification != null) {
-      flutterLocalNotificationsPlugin.show(
-        notification.hashCode,
-        notification.title,
-        notification.body,
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            channel.id,
-            channel.name,
-            channelDescription: channel.description,
-            importance: Importance.high,
-            priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
+      /// ✅ Android Notification
+      if (Platform.isAndroid) {
+        flutterLocalNotificationsPlugin.show(
+          notification.hashCode,
+          notification.title,
+          notification.body,
+          NotificationDetails(
+            android: AndroidNotificationDetails(
+              channel.id,
+              channel.name,
+              channelDescription: channel.description,
+              importance: Importance.high,
+              priority: Priority.high,
+              icon: '@mipmap/ic_launcher',
+            ),
           ),
-        ),
-        payload: message.data.toString(),
-      );
+          payload: message.data.toString(),
+        );
+      }
+
+      /// ✅ iOS Local Notification
+      if (Platform.isIOS) {
+        flutterLocalNotificationsPlugin.show(
+          notification.hashCode,
+          notification.title,
+          notification.body,
+          const NotificationDetails(
+            iOS: DarwinNotificationDetails(
+              presentAlert: true,
+              presentBadge: true,
+              presentSound: true,
+            ),
+          ),
+          payload: message.data.toString(),
+        );
+      }
     }
   });
 
-  // ✅ Step 8: Handle notification tap when app is in background
-  FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-    print('Notification tapped from background: ${message.data}');
-    // Add your navigation logic here
-  });
-  Get.put(SplashController(), permanent: true);
+  /// ✅ Notification Tap from Background
+  FirebaseMessaging.onMessageOpenedApp
+      .listen((RemoteMessage message) {
+    debugPrint(
+        '🔔 Notification Clicked: ${message.data}');
 
+    /// Navigate if needed
+    // Get.toNamed(...);
+  });
+
+  /// ✅ App Opened From Terminated State
+  RemoteMessage? initialMessage =
+  await FirebaseMessaging.instance.getInitialMessage();
+
+  if (initialMessage != null) {
+    debugPrint(
+        '🔔 Opened from terminated state: ${initialMessage.data}');
+  }
+
+  /// ✅ Splash Controller
+  Get.put(SplashController(), permanent: true);
 
   runApp(const MyApp());
 }
@@ -206,7 +213,8 @@ class MyApp extends StatelessWidget {
       title: 'WOS Parent',
       initialRoute: Pages.initRoute,
       getPages: Pages.appRoutes,
-      builder: (context, child) => ConnectivityWrapper(child: child!),
+      builder: (context, child) =>
+          ConnectivityWrapper(child: child!),
     );
   }
 }

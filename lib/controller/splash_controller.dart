@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -51,23 +52,59 @@ class SplashController extends GetxController {
 
 
   Future<void> _saveDeviceToken() async {
-    final fcmToken = await FirebaseMessaging.instance.getToken();
-     final prefs = await SharedPreferences.getInstance();
-     final authToken = prefs.getString('auth_token') ?? '';  // wherever you store it
+    try {
+      String? fcmToken;
 
+      /// ✅ iOS Handling
+      if (Platform.isIOS) {
+        try {
+          /// Wait little for APNS token
+          await Future.delayed(
+            const Duration(seconds: 2),
+          );
 
-    print('fcmToken');
-    print(fcmToken);
-    print(authToken);
+          final apnsToken =
+          await FirebaseMessaging.instance.getAPNSToken();
 
+          debugPrint("✅ APNS Token: $apnsToken");
 
-    if (fcmToken != null) {
-      final service = DeviceTokenService();
-      await service.saveDeviceToken(
-        token: fcmToken,
-        deviceType: Platform.isAndroid ? 'android' : 'ios',
-        authToken: authToken,
-      );
+          /// If APNS token exists then get FCM token
+          if (apnsToken != null) {
+            fcmToken =
+            await FirebaseMessaging.instance.getToken();
+          }
+        } catch (e) {
+          debugPrint(
+              "❌ iOS Token Error: $e");
+        }
+      } else {
+        /// ✅ Android
+        fcmToken =
+        await FirebaseMessaging.instance.getToken();
+      }
+
+      debugPrint("=================================");
+      debugPrint("FCM TOKEN: $fcmToken");
+      debugPrint("=================================");
+
+      /// ✅ Save token to server
+      if (fcmToken != null &&
+          fcmToken.isNotEmpty) {
+        final service = DeviceTokenService();
+
+        await service.saveDeviceToken(
+          token: fcmToken,
+          deviceType:
+          Platform.isAndroid ? 'android' : 'ios',
+        );
+
+        debugPrint("✅ Device token saved");
+      } else {
+        debugPrint(
+            "❌ FCM token or auth token missing");
+      }
+    } catch (e) {
+      debugPrint("❌ Save Device Token Error: $e");
     }
   }
 }
